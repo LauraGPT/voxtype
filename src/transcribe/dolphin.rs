@@ -76,15 +76,16 @@ impl DolphinTranscriber {
         tracing::debug!("Loaded {} tokens", tokens.len());
 
         // Create ONNX session.
-        // No GPU EP registration: Dolphin runs on the CPU EP only.
         // MIGraphX 7.2 rejects this encoder's Slice op shape, so we
         // keep the engine on CPU on the AMD-targeted binary.
-        let session = Session::builder()
+        let builder = Session::builder()
             .map_err(|e| {
                 TranscribeError::InitFailed(format!("ONNX session builder failed: {}", e))
             })?
             .with_intra_threads(threads)
-            .map_err(|e| TranscribeError::InitFailed(format!("Failed to set threads: {}", e)))?
+            .map_err(|e| TranscribeError::InitFailed(format!("Failed to set threads: {}", e)))?;
+        let session = super::onnx_ep::register_nvidia_eps(builder, "Dolphin", "model")
+            .map_err(|e| TranscribeError::InitFailed(format!("Dolphin model EPs: {e}")))?
             .commit_from_file(&model_file)
             .map_err(|e| {
                 TranscribeError::InitFailed(format!(

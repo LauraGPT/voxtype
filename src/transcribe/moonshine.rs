@@ -118,18 +118,19 @@ impl MoonshineTranscriber {
             .map_err(|e| TranscribeError::InitFailed(format!("Failed to load tokenizer: {}", e)))?;
 
         // Create ONNX sessions.
-        // No GPU EP registration: Moonshine runs on the CPU EP only.
         // MIGraphX 7.2 can't compile the encoder-decoder `If` op (then/else
         // sub-graphs have different output shapes), so we keep the engine
         // on CPU on the AMD-targeted binary.
-        let encoder = Session::builder()
+        let builder = Session::builder()
             .map_err(|e| {
                 TranscribeError::InitFailed(format!("ONNX encoder session builder failed: {}", e))
             })?
             .with_intra_threads(threads)
             .map_err(|e| {
                 TranscribeError::InitFailed(format!("Failed to set encoder threads: {}", e))
-            })?
+            })?;
+        let encoder = super::onnx_ep::register_nvidia_eps(builder, "Moonshine", "encoder")
+            .map_err(|e| TranscribeError::InitFailed(format!("Moonshine encoder EPs: {e}")))?
             .commit_from_file(&encoder_file)
             .map_err(|e| {
                 TranscribeError::InitFailed(format!(
@@ -138,14 +139,16 @@ impl MoonshineTranscriber {
                 ))
             })?;
 
-        let decoder = Session::builder()
+        let builder = Session::builder()
             .map_err(|e| {
                 TranscribeError::InitFailed(format!("ONNX decoder session builder failed: {}", e))
             })?
             .with_intra_threads(threads)
             .map_err(|e| {
                 TranscribeError::InitFailed(format!("Failed to set decoder threads: {}", e))
-            })?
+            })?;
+        let decoder = super::onnx_ep::register_nvidia_eps(builder, "Moonshine", "decoder")
+            .map_err(|e| TranscribeError::InitFailed(format!("Moonshine decoder EPs: {e}")))?
             .commit_from_file(&decoder_file)
             .map_err(|e| {
                 TranscribeError::InitFailed(format!(
